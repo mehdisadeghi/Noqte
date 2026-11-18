@@ -30,30 +30,101 @@ Here is a subset of glyphs.
 ![](glyphs.png)
 
 ## Building
-Install FontForge then build either using FontForge or the Makefile:
+Install FontForge, then build the TTF and webfonts with:
 
 	$ make
 
-A font file should be generated in the same folder called `noqte.ttf`.
+The generated files are `noqte.ttf`, `noqte.woff`, and `noqte.woff2`.
+
+### FIGlet-style ASCII output
+
+Generate the renderer-neutral ASCII glyph model and its FIGfont export with:
+
+    $ make ascii-font
+
+This creates:
+
+- `noqte.glyphs.json`: generated ASCII contours, source glyph names and GIDs,
+  metrics, Unicode mappings, and private-use transport code points. This is
+  the backend-neutral source for future exporters.
+- `noqte.flf`: a FIGfont export of that model for the current FIGlet-based
+  runtime.
+
+Print shaped Persian or Arabic text with the native whole-word renderer:
+
+    $ ./noqte.sh 'سلام'
+
+The native renderer uses HarfBuzz to shape and rasterize the complete joined
+word, then traces its silhouette using only ASCII `_`, `|`, `/`, and `\`
+characters. Use any Persian TTF/OTF by passing its path:
+
+    $ ./noqte.sh --font /path/to/Vazirmatn-Regular.ttf 'سلام'
+
+Repeat `--font` to compare the same shaped text. Each result is labelled:
+
+    $ ./noqte.sh \
+        --font ./noqte.ttf \
+        --font /path/to/Vazirmatn-Regular.ttf \
+        'سلام'
+
+`--em-rows` controls detail and `--render-mode` can force `contours` or
+`filled-outline` when generating the compatibility FIGfont. For native output,
+use `--height`, `--threshold`, `--x-scale`, and `--corners`:
+
+    $ ./noqte.sh --height 14 --threshold 65 'البرز'
+
+Noqte automatically uses square corners. Other fonts use smoothed `/` and `\`
+corners unless overridden with `--corners square`.
+
+Native output requires `hb-view`, ImageMagick's `magick`, and Python 3.
+
+The temporary FIGlet backend remains available for compatibility:
+
+    $ ./noqte.sh --backend figlet 'سلام'
+
+It requires `hb-shape`, `jq`, and `figlet`. HarfBuzz selects contextual glyphs
+and ligatures, the wrapper converts their glyph IDs to private-use characters
+declared in `noqte.flf`, and FIGlet lays out those pre-shaped glyphs. These
+transport characters never appear in the printed output.
+
+The ASCII contours are sampled from the source outlines on Noqte's 100-unit
+design grid. To experiment with another resolution or terminal aspect ratio,
+run the model generator explicitly before exporting it:
+
+    $ fontforge -quiet -lang=py -script tools/generate_ascii_glyphs.py \
+        --cell-size 100 --x-scale 2 noqte.ttf noqte.glyphs.json
+    $ python3 tools/export_figfont.py noqte.glyphs.json noqte.flf
+
+For a standalone model and FIGfont from another font:
+
+    $ tools/build_ascii_font.sh /path/to/Vazirmatn-Regular.ttf vazirmatn-ascii
+
+FIGlet cannot apply OpenType positioning. Contextual joining and ligatures work
+through its compatibility wrapper, but combining-mark offsets and cross-glyph
+outline unions remain limitations of that backend. The native renderer handles
+them as part of the complete shaped text run.
+
+The specimen requires the HarfBuzz command-line tools (`hb-view`):
+
+	$ make proof
 
 ## Bugs
 Please report them on the repository or email me. The following problems are known to me:
 
 - There is no kerning
-- <s>There are no anchors</s>: top and bottom anchors added back in January 2024
-- <s>Diacritics are not well-positioned</s>: positioning improved using the aforementioned anchors
-- Lookup tables still incomplete
+- Arabic mark positioning currently covers the beh and heh contextual forms;
+  other base letters, general mark stacking, and Latin combining marks remain
+- Lookup tables are still incomplete; see [TODO.md](TODO.md) for the tested
+  release checklist
 
 ## Test
-There is a development script and an SDL test file included. To watch the changes and rebuild do:
-	
+The specimen covers Persian shaping, marks, punctuation, Latin coverage, and
+known edge cases. To rebuild it whenever the font source or specimen text
+changes, run:
+
     $ make watch
 
-or directly
-
-	$ make ttftest
-
-and then run `ttftest` executable. SDL and HarfBuzz should be available on your system.
+The watcher uses POSIX shell utilities and can be stopped with Ctrl-C.
 
 ## Aknowledgement
 Credit when credit is due. I benefited from the work of others mentioned below.
